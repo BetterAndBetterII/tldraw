@@ -22,9 +22,9 @@
  * @public
  */
 export class Timers {
-	private timeouts = new Map<string, number[]>()
-	private intervals = new Map<string, number[]>()
-	private rafs = new Map<string, number[]>()
+	private timeouts = new Map<string, Set<number>>()
+	private intervals = new Map<string, Set<number>>()
+	private rafs = new Map<string, Set<number>>()
 
 	/**
 	 * Creates a new Timers instance with bound methods for safe callback usage.
@@ -39,6 +39,9 @@ export class Timers {
 		this.setTimeout = this.setTimeout.bind(this)
 		this.setInterval = this.setInterval.bind(this)
 		this.requestAnimationFrame = this.requestAnimationFrame.bind(this)
+		this.clearTimeout = this.clearTimeout.bind(this)
+		this.clearInterval = this.clearInterval.bind(this)
+		this.cancelAnimationFrame = this.cancelAnimationFrame.bind(this)
 		this.dispose = this.dispose.bind(this)
 	}
 
@@ -58,9 +61,17 @@ export class Timers {
 	 * @public
 	 */
 	setTimeout(contextId: string, handler: TimerHandler, timeout?: number, ...args: any[]): number {
-		const id = window.setTimeout(handler, timeout, args)
-		const current = this.timeouts.get(contextId) ?? []
-		this.timeouts.set(contextId, [...current, id])
+		const id = window.setTimeout(
+			typeof handler === 'function'
+				? (...cbArgs: any[]) => {
+						this.deleteId(this.timeouts, contextId, id)
+						handler(...cbArgs)
+					}
+				: handler,
+			timeout,
+			args
+		)
+		this.addId(this.timeouts, contextId, id)
 		return id
 	}
 
@@ -81,8 +92,7 @@ export class Timers {
 	 */
 	setInterval(contextId: string, handler: TimerHandler, timeout?: number, ...args: any[]): number {
 		const id = window.setInterval(handler, timeout, args)
-		const current = this.intervals.get(contextId) ?? []
-		this.intervals.set(contextId, [...current, id])
+		this.addId(this.intervals, contextId, id)
 		return id
 	}
 
@@ -100,10 +110,45 @@ export class Timers {
 	 * @public
 	 */
 	requestAnimationFrame(contextId: string, callback: FrameRequestCallback): number {
-		const id = window.requestAnimationFrame(callback)
-		const current = this.rafs.get(contextId) ?? []
-		this.rafs.set(contextId, [...current, id])
+		const id = window.requestAnimationFrame((time) => {
+			this.deleteId(this.rafs, contextId, id)
+			callback(time)
+		})
+		this.addId(this.rafs, contextId, id)
 		return id
+	}
+
+	/**
+	 * Clears a timeout and stops tracking its id under the specified context.
+	 * @param contextId - The context identifier the timeout was created under.
+	 * @param id - The timer ID returned by {@link Timers.setTimeout}.
+	 * @public
+	 */
+	clearTimeout(contextId: string, id: number) {
+		window.clearTimeout(id)
+		this.deleteId(this.timeouts, contextId, id)
+	}
+
+	/**
+	 * Clears an interval and stops tracking its id under the specified context.
+	 * @param contextId - The context identifier the interval was created under.
+	 * @param id - The interval ID returned by {@link Timers.setInterval}.
+	 * @public
+	 */
+	clearInterval(contextId: string, id: number) {
+		window.clearInterval(id)
+		this.deleteId(this.intervals, contextId, id)
+	}
+
+	/**
+	 * Cancels an animation frame and stops tracking its id under the specified context.
+	 * @param contextId - The context identifier the animation frame was created under.
+	 * @param id - The request ID returned by {@link Timers.requestAnimationFrame}.
+	 * @public
+	 */
+	cancelAnimationFrame(contextId: string, id: number) {
+		window.cancelAnimationFrame(id)
+		this.deleteId(this.rafs, contextId, id)
 	}
 
 	/**
@@ -148,7 +193,12 @@ export class Timers {
 	 * @public
 	 */
 	disposeAll() {
-		for (const contextId of this.timeouts.keys()) {
+		const contextIds = new Set([
+			...this.timeouts.keys(),
+			...this.intervals.keys(),
+			...this.rafs.keys(),
+		])
+		for (const contextId of contextIds) {
 			this.dispose(contextId)
 		}
 	}
@@ -157,7 +207,7 @@ export class Timers {
 	 * Returns an object with timer methods bound to a specific context.
 	 * Convenient for getting context-specific timer functions without repeatedly passing the contextId.
 	 * @param contextId - The context identifier to bind the returned methods to.
-	 * @returns An object with setTimeout, setInterval, requestAnimationFrame, and dispose methods bound to the context.
+	 * @returns An object with set, clear, and dispose methods bound to the context.
 	 * @example
 	 * ```ts
 	 * const timers = new Timers()
@@ -181,7 +231,28 @@ export class Timers {
 				this.setInterval(contextId, handler, timeout, args),
 			requestAnimationFrame: (callback: FrameRequestCallback) =>
 				this.requestAnimationFrame(contextId, callback),
+			clearTimeout: (id: number) => this.clearTimeout(contextId, id),
+			clearInterval: (id: number) => this.clearInterval(contextId, id),
+			cancelAnimationFrame: (id: number) => this.cancelAnimationFrame(contextId, id),
 			dispose: () => this.dispose(contextId),
+		}
+	}
+
+	private addId(map: Map<string, Set<number>>, contextId: string, id: number) {
+		const current = map.get(contextId)
+		if (current) {
+			current.add(id)
+		} else {
+			map.set(contextId, new Set([id]))
+		}
+	}
+
+	private deleteId(map: Map<string, Set<number>>, contextId: string, id: number) {
+		const current = map.get(contextId)
+		if (!current) return
+		current.delete(id)
+		if (current.size === 0) {
+			map.delete(contextId)
 		}
 	}
 }

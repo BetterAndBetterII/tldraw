@@ -1634,6 +1634,9 @@ export class Editor extends EventEmitter<TLEventMap> {
     };
     readonly textMeasure: TextManager;
     readonly timers: {
+        cancelAnimationFrame: (id: number) => void;
+        clearInterval: (id: number) => void;
+        clearTimeout: (id: number) => void;
         dispose: () => void;
         requestAnimationFrame: (callback: FrameRequestCallback) => number;
         setInterval: (handler: TimerHandler, timeout?: number, ...args: any[]) => number;

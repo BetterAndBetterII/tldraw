@@ -524,9 +524,15 @@ export function throttleToNextFrame(fn: () => void): () => void;
 // @public
 export class Timers {
     constructor();
+    cancelAnimationFrame(contextId: string, id: number): void;
+    clearInterval(contextId: string, id: number): void;
+    clearTimeout(contextId: string, id: number): void;
     dispose(contextId: string): void;
     disposeAll(): void;
     forContext(contextId: string): {
+        cancelAnimationFrame: (id: number) => void;
+        clearInterval: (id: number) => void;
+        clearTimeout: (id: number) => void;
         dispose: () => void;
         requestAnimationFrame: (callback: FrameRequestCallback) => number;
         setInterval: (handler: TimerHandler, timeout?: number, ...args: any[]) => number;
