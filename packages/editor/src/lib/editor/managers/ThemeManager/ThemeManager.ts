@@ -71,12 +71,14 @@ export class ThemeManager {
 
 	/** Set the current theme by id. The theme must have been previously registered. */
 	setCurrentTheme(id: TLThemeId): void {
-		if (process.env.NODE_ENV !== 'production') {
-			if (!(id in this._themes.get())) {
-				console.warn(
-					`Theme '${id}' not found. Available themes: ${Object.keys(this._themes.get()).join(', ')}`
-				)
+		const themes = this._themes.get()
+		if (!(id in themes)) {
+			if (process.env.NODE_ENV !== 'production') {
+				console.warn(`Theme '${id}' not found. Available themes: ${Object.keys(themes).join(', ')}`)
 			}
+			// If the requested theme is not registered, fall back to 'default'
+			this._currentThemeId.set('default')
+			return
 		}
 
 		this._currentThemeId.set(id)
